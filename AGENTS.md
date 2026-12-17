@@ -181,8 +181,12 @@ Deploy workflows are reusable from `Bible-Games-Project/bgp-admin`.
   (Lovable tends to import the 1 MB PNGs directly; convert with sharp, quality 85).
   In Nov 2026 335 PNG imports pushed the app to ~506 MB; as WebP it is ~200 MB.
 
-- `bun run build` gets OOM-killed (SIGKILL) in the 1.2 GB build sandbox even on a
-  clean tree; the GitHub build is fine. `npx tsc --noEmit -p tsconfig.app.json` works.
+- `bun run build` sometimes gets OOM-killed (SIGKILL) in the build sandbox; the GitHub
+  build is fine and `npx tsc --noEmit -p tsconfig.app.json` is a usable check. On an
+  arm64 sandbox, node_modules (installed on x64) lacks the native binaries: `npm pack`
+  and untar `@rollup/rollup-linux-arm64-gnu`, `@esbuild/linux-arm64` (also the version
+  under node_modules/vite/node_modules) and `@swc/core-linux-arm64-gnu` at the
+  installed versions. Don't touch package.json or the lockfile for this.
 - The dev-tools buttons show in dev builds and on the `*.pages.dev` preview (hostname
   check in `MainMenu.tsx`), never in store builds. Tapping the version number in
   Settings 10 times also turns dev mode on.
@@ -198,3 +202,19 @@ Deploy workflows are reusable from `Bible-Games-Project/bgp-admin`.
 
 - Keep story sprite replacements limited to the story's bundled asset directory and sprite registry; preserve scene keys and all non-sprite behavior.
 - Use existing portraits as image-edit references to retain character identity, and inspect generated framing before installation; transparent padding cannot repair clipped anatomy.
+
+## Monetisation (Dec 2026)
+
+- Free: the first `VITE_FREE_STORY_LIMIT` (3) stories of **each** Testament; the New
+  Testament is open from the start (`isNTUnlocked` always true). One-time IAP
+  "premium" (RevenueCat) unlocks the rest.
+- The paywall opens when a non-premium player finishes story 3 of either Testament
+  (`handleContinueAfterEnd` in Index.tsx) or taps a locked story. The button shows
+  RevenueCat's localized `priceString` (each country's own price/currency).
+- `useIAP` caches the premium state and price in localStorage and re-checks the
+  entitlement before `purchasePackage`, so buyers are never asked to pay twice. Only
+  write the cache from confirmed store answers, never on network errors.
+- The app has no ads (the paywall says so). Keep it that way unless the owner asks.
+- `src/lib/analytics.ts` sends an anonymous funnel to PostHog (EU), native apps only.
+  It is off until `POSTHOG_PROJECT_KEY` (public `phc_…` key) is filled in; the App
+  Privacy answers in App Store Connect must be updated when it is turned on.

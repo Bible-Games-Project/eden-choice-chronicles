@@ -13,6 +13,7 @@ import { useIAP } from "@/hooks/useIAP";
 import { Paywall } from "@/components/Paywall";
 import { shuffleChoices } from "@/lib/shuffleChoices";
 import { useDevMode } from "@/hooks/useDevMode";
+import { track } from "@/lib/analytics";
 import { useStoryScenes } from "@/hooks/useStoryScenes";
 import { OLD_TESTAMENT_STORIES, ALL_NT_STORIES, StoryMeta } from "@/data/stories";
 import { StoryChoice, StoryScene } from "@/data/stories/creation";
@@ -650,7 +651,25 @@ const Index = () => {
   const { devMode, toggleDevMode } = useDevMode();
   const progress = useGameProgress(devMode);
   const iap = useIAP();
-  const [showPaywall, setShowPaywall] = useState(false);
+  // Why the paywall is open: the player just finished the last free story of a
+  // Testament ("story_end"), or tapped a locked story ("locked_story").
+  const [paywallTrigger, setPaywallTrigger] = useState<"story_end" | "locked_story" | null>(null);
+
+  useEffect(() => {
+    track("app_opened", { has_premium: iap.hasPremium });
+    // Once per app start.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openPaywall = useCallback((trigger: "story_end" | "locked_story", testament: "old" | "new") => {
+    setPaywallTrigger(trigger);
+    track("paywall_shown", { trigger, testament });
+  }, []);
+
+  const closePaywall = useCallback(() => {
+    if (!iap.hasPremium) track("paywall_closed", { trigger: paywallTrigger });
+    setPaywallTrigger(null);
+  }, [iap.hasPremium, paywallTrigger]);
 
   const transitionLock = useRef(false);
   const transitionTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
@@ -697,6 +716,7 @@ const Index = () => {
     setTotalChoices(0);
     setShowEndScreen(false);
     setScreen("playing");
+    track("story_started", { story: story.id, testament: story.section === "old_testament" ? "old" : "new", number: story.number });
   }, [clearTransitionTimers]);
 
   const handleSelectStory = useCallback((story: StoryMeta) => {
@@ -774,7 +794,15 @@ const Index = () => {
 
   const handleContinueAfterEnd = useCallback(() => {
     const justFinished = currentStory;
-    if (justFinished) progress.completeStory(justFinished.id, computedStars);
+    if (justFinished) {
+      progress.completeStory(justFinished.id, computedStars);
+      track("story_completed", {
+        story: justFinished.id,
+        testament: justFinished.section === "old_testament" ? "old" : "new",
+        number: justFinished.number,
+        stars: computedStars,
+      });
+    }
     setShowEndScreen(false);
     if (justFinished?.id === "great-commission") {
       setCurrentStory(null);
@@ -783,7 +811,27 @@ const Index = () => {
     }
     setScreen(justFinished?.section === "old_testament" ? "map_ot" : "map_nt");
     setCurrentStory(null);
-  }, [currentStory, progress, computedStars]);
+    // Finishing the last free story of either Testament is the best moment to
+    // offer the full game, while the player is enjoying it.
+    if (justFinished && justFinished.number === FREE_STORY_LIMIT && !iap.hasPremium && !devMode) {
+      openPaywall("story_end", justFinished.section === "old_testament" ? "old" : "new");
+    }
+  }, [currentStory, progress, computedStars, iap.hasPremium, devMode, openPaywall]);
+
+  const renderPaywall = () =>
+    paywallTrigger && (
+      <Paywall
+        justFinishedFreeStories={paywallTrigger === "story_end"}
+        priceString={iap.priceString}
+        onClose={closePaywall}
+        onPurchase={iap.purchase}
+        onRestore={iap.restore}
+        isLoading={iap.isLoading}
+        error={iap.error}
+        onClearError={iap.clearError}
+        purchased={iap.hasPremium}
+      />
+    );
 
   const fadeTransition = {
     initial: { opacity: 0 },
@@ -876,22 +924,10 @@ const Index = () => {
             onBack={() => setScreen("menu")}
             devMode={devMode}
             hasPremium={iap.hasPremium}
-            onPaywallRequest={() => setShowPaywall(true)}
+            onPaywallRequest={() => openPaywall("locked_story", "old")}
             onDevToggleCompleted={devMode ? (id, done) => progress.devSetCompleted(id, done) : undefined}
           />
-          {showPaywall && (
-            <Paywall
-              freeLimit={FREE_STORY_LIMIT}
-              totalStories={100}
-              onClose={() => setShowPaywall(false)}
-              onPurchase={iap.purchase}
-              onRestore={iap.restore}
-              isLoading={iap.isLoading}
-              error={iap.error}
-              onClearError={iap.clearError}
-              purchased={iap.hasPremium}
-            />
-          )}
+          {renderPaywall()}
         </motion.div>
       );
     }
@@ -909,22 +945,10 @@ const Index = () => {
             onBack={() => setScreen("menu")}
             devMode={devMode}
             hasPremium={iap.hasPremium}
-            onPaywallRequest={() => setShowPaywall(true)}
+            onPaywallRequest={() => openPaywall("locked_story", "new")}
             onDevToggleCompleted={devMode ? (id, done) => progress.devSetCompleted(id, done) : undefined}
           />
-          {showPaywall && (
-            <Paywall
-              freeLimit={FREE_STORY_LIMIT}
-              totalStories={100}
-              onClose={() => setShowPaywall(false)}
-              onPurchase={iap.purchase}
-              onRestore={iap.restore}
-              isLoading={iap.isLoading}
-              error={iap.error}
-              onClearError={iap.clearError}
-              purchased={iap.hasPremium}
-            />
-          )}
+          {renderPaywall()}
         </motion.div>
       );
     }

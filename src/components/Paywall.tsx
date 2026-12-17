@@ -1,13 +1,33 @@
 import { Gem, X, RotateCcw, AlertCircle, CheckCircle2 } from "lucide-react";
 import { useSettings } from "@/hooks/useSettings";
+import { useStoryTitle } from "@/hooks/useStoryTitle";
 import { useEffect } from "react";
 import type { TranslationKey } from "@/lib/i18n";
+import redSeaBg from "@/assets/scenes/red-sea/sea-parted.jpg";
+import mosesSprite from "@/assets/sprites/red-sea/moses-staff-raised.webp";
+import davidBg from "@/assets/scenes/david-goliath/valley-elah.jpg";
+import davidSprite from "@/assets/sprites/david-goliath/david-sling.webp";
+import emptyTombBg from "@/assets/scenes/empty-tomb/radiant-tomb.jpg";
+import jesusRisenSprite from "@/assets/sprites/empty-tomb/jesus-risen.webp";
+
+// Stories the player has not reached yet, shown as a teaser of the full game.
+const PREVIEW_STORIES = [
+  { id: "crossing-red-sea", title: "Crossing the Red Sea", background: redSeaBg, sprite: mosesSprite },
+  { id: "david-goliath", title: "David and Goliath", background: davidBg, sprite: davidSprite },
+  { id: "empty-tomb", title: "Empty Tomb", background: emptyTombBg, sprite: jesusRisenSprite },
+];
+
+const FEATURES: TranslationKey[] = [
+  "paywallFeatureStories",
+  "paywallFeatureFamily",
+  "paywallFeatureOffline",
+];
 
 interface PaywallProps {
-  /** Number of free stories the user already played */
-  freeLimit: number;
-  /** Total stories in the game (for the sales copy) */
-  totalStories?: number;
+  /** True when opened right after finishing the last free story of a Testament */
+  justFinishedFreeStories: boolean;
+  /** Localized store price (e.g. "4,99 €"); the button omits it when unknown */
+  priceString: string | null;
   /** Called when user explicitly dismisses the paywall */
   onClose: () => void;
   onPurchase: () => Promise<void>;
@@ -21,9 +41,24 @@ interface PaywallProps {
   purchased?: boolean;
 }
 
+const PreviewCard = ({ id, title, background, sprite }: (typeof PREVIEW_STORIES)[number]) => {
+  const translatedTitle = useStoryTitle(id);
+  return (
+    <div className="flex flex-col items-center gap-1.5 min-w-0">
+      <div className="relative w-full aspect-[3/4] rounded-lg overflow-hidden border border-gold/25">
+        <img src={background} alt="" className="absolute inset-0 w-full h-full object-cover" />
+        <img src={sprite} alt="" className="absolute inset-x-0 bottom-0 w-full h-[80%] object-contain object-bottom" />
+      </div>
+      <span className="font-body text-[10px] leading-tight text-gold/70 text-center line-clamp-2">
+        {translatedTitle || title}
+      </span>
+    </div>
+  );
+};
+
 export const Paywall = ({
-  freeLimit,
-  totalStories = 100,
+  justFinishedFreeStories,
+  priceString,
   onClose,
   onPurchase,
   onRestore,
@@ -78,7 +113,10 @@ export const Paywall = ({
 
   return (
     <div className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-      <div className="relative w-full max-w-sm rounded-2xl border border-gold/30 bg-[hsl(25,30%,8%)] shadow-[0_0_60px_hsl(43,75%,25%,0.3)] overflow-hidden">
+      <div
+        className="relative w-full max-w-sm max-h-full overflow-y-auto rounded-2xl border border-gold/30 bg-[hsl(25,30%,8%)] shadow-[0_0_60px_hsl(43,75%,25%,0.3)]"
+        style={{ maxHeight: "calc(100dvh - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom))" }}
+      >
         {/* Decorative top glow */}
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
 
@@ -91,42 +129,41 @@ export const Paywall = ({
           <X className="w-4 h-4" />
         </button>
 
-        <div className="px-6 pt-8 pb-6 text-center">
+        <div className="px-6 pt-7 pb-5 text-center">
           {/* Icon */}
-          <div className="mb-5 flex justify-center">
+          <div className="mb-4 flex justify-center">
             <div className="relative">
               <div className="absolute inset-0 rounded-full bg-gold/20 blur-xl" />
-              <div className="relative p-4 rounded-full bg-gold/15 border border-gold/40">
-                <Gem className="w-8 h-8 text-gold" />
+              <div className="relative p-3 rounded-full bg-gold/15 border border-gold/40">
+                <Gem className="w-6 h-6 text-gold" />
               </div>
             </div>
           </div>
 
           {/* Headline */}
-          <h2 className="font-display text-2xl md:text-3xl tracking-widest text-gold uppercase mb-3 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+          <h2 className="font-display text-2xl tracking-widest text-gold uppercase mb-2 drop-shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
             {t("paywallTitle")}
           </h2>
 
-          {/* Body */}
-          <p className="font-body text-sm text-primary-foreground/60 mb-1 leading-relaxed">
-            {t("paywallCompletedPrefix")}{" "}
-            <span className="text-gold/80">{freeLimit} {t("paywallStoriesCount")}</span> {t("paywallCompletedSuffix")}
-          </p>
-          <p className="font-body text-sm text-primary-foreground/50 mb-7 leading-relaxed">
-            {t("paywallUnlockAll")}
+          <p className="font-body text-sm text-primary-foreground/60 mb-4 leading-relaxed">
+            {t(justFinishedFreeStories ? "paywallIntroFinished" : "paywallIntroLocked")}
           </p>
 
+          {/* What's waiting in the full game */}
+          <div className="grid grid-cols-3 gap-2.5 mb-5">
+            {PREVIEW_STORIES.map((story) => (
+              <PreviewCard key={story.id} {...story} />
+            ))}
+          </div>
+
           {/* Features */}
-          <ul className="mb-7 space-y-2 text-left">
-            {[
-              t("paywallFeature1"),
-              t("paywallFeature3"),
-            ].map((feature) => (
-              <li key={feature} className="flex items-start gap-2.5">
+          <ul className="mb-5 space-y-2 text-left">
+            {FEATURES.map((key) => (
+              <li key={key} className="flex items-start gap-2.5">
                 <span className="mt-0.5 w-4 h-4 flex-shrink-0 rounded-full bg-gold/20 border border-gold/40 flex items-center justify-center">
                   <span className="w-1.5 h-1.5 rounded-full bg-gold" />
                 </span>
-                <span className="font-body text-xs text-primary-foreground/60">{feature}</span>
+                <span className="font-body text-xs text-primary-foreground/70">{t(key)}</span>
               </li>
             ))}
           </ul>
@@ -139,14 +176,19 @@ export const Paywall = ({
             </div>
           )}
 
-          {/* CTA */}
+          {/* CTA — shows the store price for the player's country when known */}
           <button
             onClick={() => void onPurchase()}
             disabled={isLoading}
-            className="w-full py-3.5 px-6 rounded-xl bg-gold text-[hsl(25,30%,6%)] font-display tracking-wider uppercase text-sm font-bold hover:bg-gold/90 active:scale-[0.98] disabled:opacity-50 transition-all duration-150 shadow-[0_4px_24px_hsl(43,75%,55%,0.25)] mb-3"
+            className="w-full py-3.5 px-6 rounded-xl bg-gold text-[hsl(25,30%,6%)] font-display tracking-wider uppercase text-sm font-bold hover:bg-gold/90 active:scale-[0.98] disabled:opacity-50 transition-all duration-150 shadow-[0_4px_24px_hsl(43,75%,55%,0.25)] mb-1.5"
           >
-            {isLoading ? t("paywallButtonProcessing") : t("paywallButtonUnlock")}
+            {isLoading
+              ? t("paywallButtonProcessing")
+              : priceString
+              ? t("paywallButtonUnlockPrice").replace("{price}", priceString)
+              : t("paywallButtonUnlock")}
           </button>
+          <p className="font-body text-[10px] text-primary-foreground/40 mb-2">{t("paywallFeature3")}</p>
 
           {/* Restore */}
           <button

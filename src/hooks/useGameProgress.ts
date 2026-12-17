@@ -36,15 +36,9 @@ export function useGameProgress(devMode: boolean = false) {
 
   const isStoryUnlocked = useCallback(
     (story: StoryMeta, list: StoryMeta[]) => {
-      if (story.number === 1) {
-        // First story in OT is always unlocked
-        if (story.section === "old_testament") return true;
-        // First NT story unlocked only if all OT done
-        const allOTDone = OLD_TESTAMENT_STORIES.every((s) =>
-          progress.completedStories.includes(s.id)
-        );
-        return allOTDone;
-      }
+      // The first story of each Testament is always open: players may start
+      // with either one.
+      if (story.number === 1) return true;
       // Unlock if previous story in same list is completed
       const prev = list.find((s) => s.number === story.number - 1);
       return prev ? progress.completedStories.includes(prev.id) : false;
@@ -52,12 +46,9 @@ export function useGameProgress(devMode: boolean = false) {
     [progress, devMode]
   );
 
-  const isNTUnlocked = useCallback(() => {
-    if (devMode) return true;
-    return OLD_TESTAMENT_STORIES.every((s) =>
-      progress.completedStories.includes(s.id)
-    );
-  }, [progress, devMode]);
+  // The New Testament is open from the start (it used to require finishing the
+  // whole Old Testament, which hid Jesus' stories behind the paywall).
+  const isNTUnlocked = useCallback(() => true, []);
 
   const completeStory = useCallback((storyId: string, stars?: number) => {
     setProgress((prev) => {
